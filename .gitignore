@@ -1,1 +1,14 @@
+# MEPS-raakatiedostot ja NetCDF-aineistot
+meps_raw/
+*.nc
+*.nc4
+*.grib
+*.grib2
 
+# Python- ja kehitysympäristön väliaikaistiedostot
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
