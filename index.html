@@ -1,1 +1,1736 @@
 
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PetrooliSää · MEPS 2.5 km</title>
+  <style>
+    :root {
+      --bg: #EEF2F6;
+      --surface: #FFFFFF;
+      --ink: #0F172A;
+      --muted: #475569;
+      --border: rgba(15, 23, 42, 0.14);
+      --accent: #0F766E;
+      --rm: #B91C1C;
+      --lm: #6366F1;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      z-index: 20;
+      flex-wrap: wrap;
+    }
+
+    .top-bar-left,
+    .top-bar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    .brand-title {
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 0.01em;
+      margin-right: 4px;
+    }
+
+    .ctrl-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #F8FAFC;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px 6px;
+      font-size: 12px;
+    }
+
+    button, select, input[type="range"] {
+      font-family: inherit;
+    }
+
+    .ctrl-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .ctrl-btn:hover:not(:disabled) {
+      background: #E2E8F0;
+    }
+
+    .ctrl-btn.active {
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .ctrl-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.06);
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      color: #334155;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.2;
+      white-space: nowrap;
+      max-width: 360px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .refresh-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(15, 23, 42, 0.16);
+      background: #FFFFFF;
+      color: #0F172A;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.2;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .refresh-btn:hover:not(:disabled) {
+      background: #F1F5F9;
+      border-color: rgba(15, 118, 110, 0.45);
+    }
+
+    .refresh-btn:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    .refresh-btn.is-loading {
+      color: var(--accent);
+    }
+
+    .stage {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+    }
+
+    #mapCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    .point-card {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      width: 310px;
+      max-width: calc(100vw - 28px);
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
+      display: none;
+      z-index: 15;
+    }
+
+    .point-card.open { display: block; }
+
+    .point-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .point-card-title {
+      font-weight: 800;
+      font-size: 13px;
+    }
+
+    .close-btn {
+      border: none;
+      background: transparent;
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      color: var(--muted);
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    .close-btn:hover { background: #F1F5F9; color: var(--ink); }
+
+    .point-card-coords,
+    .point-card-grid {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+      line-height: 1.35;
+    }
+
+    .point-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .metric-box {
+      background: #F8FAFC;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+
+    .metric-label { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+    .metric-val { font-size: 13px; font-weight: 700; margin-top: 2px; }
+
+    .sounding-drawer {
+      width: 570px;
+      max-width: 100vw;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      padding: 12px;
+      overflow-y: auto;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 15;
+    }
+
+    .sounding-drawer.open { display: flex; }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .drawer-title { font-weight: 800; font-size: 14px; }
+    .drawer-sub { font-size: 12px; color: var(--muted); }
+
+    .sounding-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 720px) {
+      .sounding-grid { grid-template-columns: 1fr; }
+      .sounding-drawer {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+      }
+    }
+
+    .plot-box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+      background: #FFFFFF;
+    }
+
+    .plot-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .plot-box canvas {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 6px;
+    }
+
+    .sounding-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .swatch {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+  <header class="top-bar">
+    <div class="top-bar-left">
+      <span class="brand-title">PetrooliSää · MEPS 2.5 km</span>
+
+      <div class="ctrl-group" role="group" aria-label="Malliajo">
+        <span>Ajo:</span>
+        <button type="button" class="ctrl-btn active" data-run="06">06</button>
+        <button type="button" class="ctrl-btn" data-run="12">12</button>
+      </div>
+
+      <div class="ctrl-group" role="group" aria-label="Ennustetunti">
+        <button type="button" class="ctrl-btn" id="prevHourBtn" title="Edellinen tunti">◀</button>
+        <select id="hourSelect" aria-label="Valitse tunti"></select>
+        <input type="range" id="hourSlider" min="0" max="5" step="1" value="0" style="width:84px;" />
+        <span id="hourStepLabel">+1h (1/6)</span>
+        <button type="button" class="ctrl-btn" id="nextHourBtn" title="Seuraava tunti">▶</button>
+      </div>
+
+      <div class="ctrl-group" role="group" aria-label="Parametri">
+        <button type="button" class="ctrl-btn active" data-field="mucape">MUCAPE</button>
+        <button type="button" class="ctrl-btn" data-field="shear06">0–6 km leikkaus</button>
+        <button type="button" class="ctrl-btn" data-field="scp">SCP</button>
+      </div>
+
+      <button type="button" class="ctrl-btn" id="soundingBtn">Luotaus</button>
+    </div>
+
+    <div class="top-bar-right">
+      <span id="latestStatusPill" class="status-pill" title="Viimeisin tiles/latest.json-päivitys">
+        Ajot: — · Päivitetty: —
+      </span>
+      <button
+        id="refreshTilesBtn"
+        type="button"
+        class="refresh-btn"
+        title="Lataa latest.json ja aktiivinen tunti uudelleen"
+      >
+        ↻ Päivitä
+      </button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <canvas id="mapCanvas"></canvas>
+
+    <section id="pointCard" class="point-card" aria-label="Pistekortti">
+      <div class="point-card-header">
+        <span id="pointTitle" class="point-card-title">Valittu piste</span>
+        <button type="button" id="closePointBtn" class="close-btn" title="Sulje">✕</button>
+      </div>
+      <div id="pointCoords" class="point-card-coords"></div>
+      <div id="pointGridCoords" class="point-card-grid"></div>
+      <div id="pointStationInfo" class="point-card-coords"></div>
+      <div id="pointStormMotion" class="point-card-coords"></div>
+      <div class="point-metrics">
+        <div class="metric-box">
+          <div class="metric-label">MUCAPE</div>
+          <div id="metricCape" class="metric-val">—</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">0–6 km</div>
+          <div id="metricShear" class="metric-val">—</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">SCP</div>
+          <div id="metricScp" class="metric-val">—</div>
+        </div>
+      </div>
+    </section>
+
+    <aside id="soundingDrawer" class="sounding-drawer" aria-label="Skew-T ja Hodografi">
+      <div class="drawer-header">
+        <div>
+          <div id="soundingTitle" class="drawer-title">Skew-T &amp; Hodografi</div>
+          <div id="soundingSub" class="drawer-sub">Klikkaa karttaa tai profiiliasemaa</div>
+        </div>
+        <button type="button" id="closeSoundingBtn" class="close-btn" title="Sulje">✕</button>
+      </div>
+
+      <div class="sounding-grid">
+        <div class="plot-box">
+          <div class="plot-label-row">
+            <span>Skew-T (1000–200 hPa)</span>
+            <span id="skewTParcelInfo">LCL / EL</span>
+          </div>
+          <canvas id="skewTCanvas" width="300" height="270"></canvas>
+          <div class="plot-label-row" id="skewTMetricsRow">
+            <span>CAPE: <strong id="profCapeVal">—</strong></span>
+            <span>CIN: <strong id="profCinVal">—</strong></span>
+          </div>
+          <div class="sounding-legend">
+            <span><i class="swatch" style="background:#DC2626;"></i>T (°C)</span>
+            <span><i class="swatch" style="background:#0284C7;"></i>Td (°C)</span>
+            <span><i class="swatch" style="background:#0F766E;"></i>Paketti</span>
+          </div>
+        </div>
+
+        <div class="plot-box">
+          <div class="plot-label-row">
+            <span>Hodografi (0–6 km)</span>
+            <span id="hodographShearInfo">SRH01 / SRH03</span>
+          </div>
+          <canvas id="hodographCanvas" width="230" height="270"></canvas>
+          <div class="plot-label-row" id="hodographMetricsRow">
+            <span>SRH01: <strong id="profSrh01Val">—</strong></span>
+            <span>SRH03: <strong id="profSrh03Val">—</strong></span>
+          </div>
+          <div class="sounding-legend">
+            <span><i class="swatch" style="background:#0F766E;"></i>0–1 km</span>
+            <span><i class="swatch" style="background:#2563EB;"></i>1–3 km</span>
+            <span><i class="swatch" style="background:#7C3AED;"></i>3–6 km</span>
+            <span><i class="swatch" style="background:#B91C1C;"></i>RM</span>
+            <span><i class="swatch" style="background:#6366F1;"></i>LM</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const HOURS = [1, 2, 3, 6, 12, 24];
+
+    const state = {
+      run: '06',
+      stepIndex: 0,
+      field: 'mucape',
+      centerLon: 25.0,
+      centerLat: 63.2,
+      zoom: 1.0,
+      dragging: false,
+      dragMoved: false,
+      lastMouseX: 0,
+      lastMouseY: 0,
+      selectedPoint: null,
+      showSounding: false,
+      gridData: null,
+      profilesDoc: null,
+      availableStations: [],
+      nearestStation: null,
+      selectedStormVectors: null,
+      selectedRmVector: null,
+      tilesManifest: null
+    };
+
+    const mapCanvas = document.getElementById('mapCanvas');
+    const ctx = mapCanvas.getContext('2d');
+    let isRefreshingTiles = false;
+
+    function resizeCanvas() {
+      const rect = mapCanvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      mapCanvas.width = Math.max(1, Math.round(rect.width * dpr));
+      mapCanvas.height = Math.max(1, Math.round(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      renderAll();
+    }
+
+    function lonLatToScreen(lon, lat) {
+      const rect = mapCanvas.getBoundingClientRect();
+      const scale = 38 * state.zoom;
+      const cosLat = Math.cos((state.centerLat * Math.PI) / 180);
+      const x = rect.width / 2 + (lon - state.centerLon) * scale * cosLat;
+      const y = rect.height / 2 - (lat - state.centerLat) * scale;
+      return [x, y];
+    }
+
+    function screenToLonLat(clientX, clientY) {
+      const rect = mapCanvas.getBoundingClientRect();
+      const px = clientX - rect.left;
+      const py = clientY - rect.top;
+      const scale = 38 * state.zoom;
+      const cosLat = Math.cos((state.centerLat * Math.PI) / 180);
+      const lon = state.centerLon + (px - rect.width / 2) / (scale * cosLat);
+      const lat = state.centerLat - (py - rect.height / 2) / scale;
+      return [Number(lon.toFixed(3)), Number(lat.toFixed(3))];
+    }
+
+    function snapToMepsGrid(lon, lat) {
+      const g = state.gridData;
+      if (!g || !g.rows || !g.cols) {
+        return {
+          lon: Number((Math.round(lon * 20) / 20).toFixed(3)),
+          lat: Number((Math.round(lat * 40) / 40).toFixed(3)),
+          row: 0,
+          col: 0
+        };
+      }
+      const lonMin = g.lon_min ?? 18.0;
+      const lonMax = g.lon_max ?? 32.0;
+      const latMin = g.lat_min ?? 59.0;
+      const latMax = g.lat_max ?? 70.5;
+      const col = Math.max(0, Math.min(g.cols - 1, Math.round(((lon - lonMin) / (lonMax - lonMin)) * (g.cols - 1))));
+      const row = Math.max(0, Math.min(g.rows - 1, Math.round(((latMax - lat) / (latMax - latMin)) * (g.rows - 1))));
+      const snappedLon = lonMin + (col / Math.max(1, g.cols - 1)) * (lonMax - lonMin);
+      const snappedLat = latMax - (row / Math.max(1, g.rows - 1)) * (latMax - latMin);
+      return {
+        lon: Number(snappedLon.toFixed(3)),
+        lat: Number(snappedLat.toFixed(3)),
+        row,
+        col
+      };
+    }
+
+    function sampleGridFieldAt(gridPt, fieldName = state.field) {
+      const g = state.gridData;
+      if (!g || !Array.isArray(g[fieldName])) return 0;
+      const idx = gridPt.row * g.cols + gridPt.col;
+      const val = Number(g[fieldName][idx]);
+      return Number.isFinite(val) ? val : 0;
+    }
+
+    async function fetchGzipJson(url) {
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status} (${url})`);
+      if (url.endsWith('.gz') && typeof DecompressionStream !== 'undefined') {
+        const ds = new DecompressionStream('gzip');
+        const decompressedStream = resp.body.pipeThrough(ds);
+        const text = await new Response(decompressedStream).text();
+        return JSON.parse(text);
+      }
+      return await resp.json();
+    }
+
+    async function loadHourAndRender() {
+      const hour = HOURS[state.stepIndex] ?? 1;
+      const hh = String(hour).padStart(2, '0');
+      const v = Date.now();
+      const gridUrl = `./tiles/meps_${state.run}_grid_${hh}h.json.gz?v=${v}`;
+      const profUrl = `./tiles/meps_${state.run}_profiles_${hh}h.json?v=${v}`;
+
+      try {
+        state.gridData = await fetchGzipJson(gridUrl);
+      } catch (_e) {
+        state.gridData = null;
+      }
+
+      try {
+        const doc = await fetch(profUrl);
+        if (doc.ok) {
+          state.profilesDoc = await doc.json();
+          syncAvailableStationsFromDoc(state.profilesDoc);
+        }
+      } catch (_e) {
+        // säilytetään aiempi profiilidokumentti jos saatavilla
+      }
+
+      renderAll();
+    }
+
+    async function loadSoundingProfilesJson(run, hour) {
+      const hh = String(hour).padStart(2, '0');
+      const url = `./tiles/meps_${run}_profiles_${hh}h.json?v=${Date.now()}`;
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) return state.profilesDoc;
+        const doc = await resp.json();
+        state.profilesDoc = doc;
+        syncAvailableStationsFromDoc(doc);
+        return doc;
+      } catch (_e) {
+        return state.profilesDoc;
+      }
+    }
+
+    function syncAvailableStationsFromDoc(profilesDoc) {
+      if (profilesDoc && Array.isArray(profilesDoc.stations)) {
+        state.availableStations = profilesDoc.stations.filter(
+          (st) => typeof st.lon === 'number' && typeof st.lat === 'number'
+        );
+      }
+    }
+
+    function haversineDistanceKm(lon1, lat1, lon2, lat2) {
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const earthRadiusKm = 6371.0;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const rLat1 = toRad(lat1);
+      const rLat2 = toRad(lat2);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(rLat1) * Math.cos(rLat2) * Math.sin(dLon / 2) ** 2;
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+      return earthRadiusKm * c;
+    }
+
+    function findNearestStationWithDistance(profilesDoc, lon, lat) {
+      if (!profilesDoc || !Array.isArray(profilesDoc.stations) || profilesDoc.stations.length === 0) {
+        return null;
+      }
+      let bestStation = null;
+      let minDistKm = Infinity;
+      for (const st of profilesDoc.stations) {
+        if (typeof st.lon !== 'number' || typeof st.lat !== 'number') continue;
+        const distKm = haversineDistanceKm(lon, lat, st.lon, st.lat);
+        if (distKm < minDistKm) {
+          minDistKm = distKm;
+          bestStation = st;
+        }
+      }
+      if (!bestStation) return null;
+      return {
+        name: bestStation.name || bestStation.id || 'Asema',
+        distKm: Number(minDistKm.toFixed(1)),
+        raw: bestStation
+      };
+    }
+
+    function pickNearestStationProfile(profilesDoc, lon, lat) {
+      const near = findNearestStationWithDistance(profilesDoc, lon, lat);
+      if (!near || !near.raw) return null;
+      const st = near.raw;
+      const levels = [];
+      const count = Array.isArray(st.levels) ? st.levels.length : 0;
+      for (let i = 0; i < count; i++) {
+        levels.push({
+          p: st.levels[i],
+          z: Array.isArray(st.z_km) ? st.z_km[i] : i * 1.1,
+          t: Array.isArray(st.t_c) ? st.t_c[i] : 0,
+          td: Array.isArray(st.td_c) ? st.td_c[i] : -5,
+          tp: Array.isArray(st.tp_c) ? st.tp_c[i] : undefined,
+          u: Array.isArray(st.u_ms) ? st.u_ms[i] : 0,
+          v: Array.isArray(st.v_ms) ? st.v_ms[i] : 0
+        });
+      }
+      return {
+        stationName: near.name,
+        elHpa: st.el_hpa ?? 260,
+        levels
+      };
+    }
+
+    function approximateAltitudeKmFromHpa(p) {
+      return Math.max(0, 44.3308 * (1 - Math.pow(Math.max(50, p) / 1013.25, 0.190263)));
+    }
+
+    function buildSoundingProfile(gridPt, hour, cape, shear06) {
+      const baseT = 16 + Math.sin((gridPt.lat - 59) * 0.4) * 3 - (hour % 6) * 0.4;
+      const baseTd = baseT - 5;
+      const sScale = Math.max(6, Number(shear06) || 12) / 15;
+      const rawLevels = [
+        { p: 1000, z: 0.1, t: baseT, td: baseTd, u: -3 * sScale, v: 4 * sScale },
+        { p: 925,  z: 0.8, t: baseT - 5.5, td: baseTd - 3.5, u: 2 * sScale, v: 8 * sScale },
+        { p: 850,  z: 1.5, t: baseT - 10.5, td: baseTd - 6.0, u: 7 * sScale, v: 11 * sScale },
+        { p: 700,  z: 3.0, t: baseT - 20.0, td: baseTd - 12.0, u: 13 * sScale, v: 9 * sScale },
+        { p: 500,  z: 5.6, t: baseT - 34.0, td: baseTd - 22.0, u: 18 * sScale, v: 5 * sScale },
+        { p: 300,  z: 9.2, t: baseT - 52.0, td: baseTd - 35.0, u: 22 * sScale, v: 2 * sScale },
+        { p: 200,  z: 11.8, t: -56.0, td: -68.0, u: 19 * sScale, v: 1 * sScale }
+      ];
+      const parcelBoost = Math.min(10, (Number(cape) || 0) / 180);
+      const levels = rawLevels.map((lvl, idx) => ({
+        ...lvl,
+        tp: idx < 5 ? lvl.t + parcelBoost * (1 - idx * 0.15) : lvl.t - 1.5
+      }));
+      return { stationName: 'Hilapiste', elHpa: 250, levels };
+    }
+
+    function computeInstabilityFromProfile(levels, fallbackCape = 0) {
+      if (!Array.isArray(levels) || levels.length < 2) {
+        return { cape: Math.round(Number(fallbackCape) || 0), cin: 0, lclHpa: 920 };
+      }
+      const sorted = [...levels]
+        .filter((l) => Number.isFinite(l.p) && Number.isFinite(l.t))
+        .sort((a, b) => b.p - a.p);
+      if (sorted.length < 2) {
+        return { cape: Math.round(Number(fallbackCape) || 0), cin: 0, lclHpa: 920 };
+      }
+      const sfc = sorted[0];
+      const tdSfc = Number.isFinite(sfc.td) ? sfc.td : sfc.t - 4.0;
+      const spread = Math.max(0, sfc.t - tdSfc);
+      const lclDepthM = Math.min(2500, 125.0 * spread);
+      const lclHpa = Math.round(
+        Math.max(400, Math.min(1020, sfc.p * Math.pow(1 - lclDepthM / 44330.8, 1 / 0.190263)))
+      );
+
+      let capeJkg = 0;
+      let cinJkg = 0;
+      const sfcZ = (Number.isFinite(sfc.z) ? sfc.z : approximateAltitudeKmFromHpa(sfc.p)) * 1000;
+
+      for (let i = 0; i < sorted.length - 1; i++) {
+        const a = sorted[i];
+        const b = sorted[i + 1];
+        const zA = (Number.isFinite(a.z) ? a.z : approximateAltitudeKmFromHpa(a.p)) * 1000;
+        const zB = (Number.isFinite(b.z) ? b.z : approximateAltitudeKmFromHpa(b.p)) * 1000;
+        const dz = Math.max(0, zB - zA);
+        if (dz <= 0) continue;
+        const tpA = Number.isFinite(a.tp) ? a.tp : sfc.t - Math.max(0, zA - sfcZ) * 0.0065;
+        const tpB = Number.isFinite(b.tp) ? b.tp : sfc.t - Math.max(0, zB - sfcZ) * 0.0065;
+        const bA = 9.81 * ((tpA - a.t) / ((a.t + 273.15) || 273.15));
+        const bB = 9.81 * ((tpB - b.t) / ((b.t + 273.15) || 273.15));
+        const bMid = 0.5 * (bA + bB);
+        if (bMid > 0) capeJkg += bMid * dz;
+        else if (zB - sfcZ <= lclDepthM + 1500) cinJkg += Math.abs(bMid) * dz;
+      }
+
+      const finalCape = capeJkg > 5 ? Math.round(capeJkg) : Math.round(Number(fallbackCape) || 0);
+      return { cape: finalCape, cin: Math.round(cinJkg), lclHpa };
+    }
+
+    function computeStormMotionAndSrh(levels) {
+      const pts = (levels || [])
+        .filter((l) => Number.isFinite(l.u) && Number.isFinite(l.v))
+        .map((l, idx) => ({
+          z: Number.isFinite(l.z) ? l.z : idx * 1.2,
+          u: l.u,
+          v: l.v
+        }))
+        .sort((a, b) => a.z - b.z);
+
+      if (pts.length < 2) {
+        return {
+          mean06: { u: 8, v: 4 },
+          rm: { u: 11, v: 1 },
+          lm: { u: 5, v: 7 },
+          rmSpeed: 11,
+          rmDirDeg: 85,
+          srh01: 45,
+          srh03: 110
+        };
+      }
+
+      const sub6 = pts.filter((p) => p.z <= 6.0);
+      const pool = sub6.length >= 2 ? sub6 : pts;
+      const mean06 = {
+        u: pool.reduce((acc, p) => acc + p.u, 0) / pool.length,
+        v: pool.reduce((acc, p) => acc + p.v, 0) / pool.length
+      };
+
+      const p0 = pts[0];
+      const p6 = pool[pool.length - 1];
+      const shU = p6.u - p0.u;
+      const shV = p6.v - p0.v;
+      const shMag = Math.hypot(shU, shV) || 1;
+      const dev = 7.5;
+      const perpRightU = shV / shMag;
+      const perpRightV = -shU / shMag;
+
+      const rm = {
+        u: mean06.u + perpRightU * dev,
+        v: mean06.v + perpRightV * dev
+      };
+      const lm = {
+        u: mean06.u - perpRightU * dev,
+        v: mean06.v - perpRightV * dev
+      };
+
+      let srh01 = 0;
+      let srh03 = 0;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const helicitySeg =
+          (b.u - rm.u) * (a.v - rm.v) - (a.u - rm.u) * (b.v - rm.v);
+        if (b.z <= 1.0) srh01 += helicitySeg;
+        if (b.z <= 3.0) srh03 += helicitySeg;
+      }
+
+      const rmMeta = computeVectorSpeedAndDirDeg(rm.u, rm.v);
+      return {
+        mean06,
+        rm,
+        lm,
+        rmSpeed: rmMeta.speed,
+        rmDirDeg: rmMeta.dirDeg,
+        srh01: Math.round(srh01),
+        srh03: Math.round(srh03)
+      };
+    }
+
+    function computeVectorSpeedAndDirDeg(u, v) {
+      const ux = Number(u) || 0;
+      const vy = Number(v) || 0;
+      const speed = Math.round(Math.hypot(ux, vy));
+      const moveDeg = (Math.atan2(ux, vy) * 180) / Math.PI;
+      const dirDeg = Math.round((moveDeg + 360) % 360);
+      return { speed, dirDeg };
+    }
+
+    function resolveStormVectorsForPoint(gridPt, hour, cape, shear06, profilesDoc = null) {
+      if (!gridPt) return null;
+      const stationProfile = pickNearestStationProfile(profilesDoc, gridPt.lon, gridPt.lat);
+      const profile = stationProfile || buildSoundingProfile(gridPt, hour, cape, shear06);
+      if (!profile || !Array.isArray(profile.levels) || profile.levels.length < 2) return null;
+
+      const storm = computeStormMotionAndSrh(profile.levels);
+      const rmMeta = computeVectorSpeedAndDirDeg(storm.rm.u, storm.rm.v);
+      const lmRaw = storm.lm || { u: -(storm.rm.u || 0), v: -(storm.rm.v || 0) };
+      const lmMeta = computeVectorSpeedAndDirDeg(lmRaw.u, lmRaw.v);
+
+      return {
+        rm: {
+          u: Number(storm.rm.u) || 0,
+          v: Number(storm.rm.v) || 0,
+          speed: Number.isFinite(storm.rmSpeed) ? Number(storm.rmSpeed) : rmMeta.speed,
+          dirDeg: Number.isFinite(storm.rmDirDeg) ? Number(storm.rmDirDeg) : rmMeta.dirDeg
+        },
+        lm: {
+          u: Number(lmRaw.u) || 0,
+          v: Number(lmRaw.v) || 0,
+          speed: lmMeta.speed,
+          dirDeg: lmMeta.dirDeg
+        }
+      };
+    }
+
+    function formatStormMotionSummary(vectors) {
+      if (!vectors || (!vectors.rm && !vectors.lm)) {
+        return 'Myrskyliike (RM / LM): —';
+      }
+      const fmtVec = (label, v) => {
+        if (!v) return `${label}: —`;
+        const spd = Math.round(Number(v.speed) || 0);
+        const deg = String(Math.round(Number(v.dirDeg) || 0)).padStart(3, '0');
+        return `${label}: ${spd} m/s (${deg}°)`;
+      };
+      return `Myrskyliike · ${fmtVec('RM', vectors.rm)} · ${fmtVec('LM', vectors.lm)}`;
+    }
+
+    function pressureToY(p, padTop, plotH) {
+      const minP = 200;
+      const maxP = 1000;
+      const clampedP = Math.max(minP, Math.min(maxP, p));
+      const logMin = Math.log(minP);
+      const logMax = Math.log(maxP);
+      const norm = (Math.log(clampedP) - logMax) / (logMin - logMax);
+      return padTop + norm * plotH;
+    }
+
+    function drawSkewT(sounding, fallbackCape = 0) {
+      const canvas = document.getElementById('skewTCanvas');
+      if (!canvas) return;
+      const sCtx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const instab = computeInstabilityFromProfile(sounding.levels, fallbackCape);
+
+      const padLeft = 34;
+      const padRight = 10;
+      const padTop = 10;
+      const padBottom = 22;
+      const plotW = Math.max(20, w - padLeft - padRight);
+      const plotH = Math.max(20, h - padTop - padBottom);
+      const skewFactor = 0.68;
+
+      sCtx.clearRect(0, 0, w, h);
+      sCtx.fillStyle = '#FFFFFF';
+      sCtx.fillRect(0, 0, w, h);
+
+      const tMin = -45;
+      const tMax = 35;
+      const tempAndPToX = (tempC, p) => {
+        const y = pressureToY(p, padTop, plotH);
+        const yNorm = (padTop + plotH - y) / plotH;
+        const baseX = padLeft + ((tempC - tMin) / (tMax - tMin)) * plotW;
+        return baseX + yNorm * plotW * skewFactor;
+      };
+
+      sCtx.save();
+      sCtx.font = '600 9px system-ui, sans-serif';
+      sCtx.textAlign = 'right';
+      sCtx.textBaseline = 'middle';
+
+      [1000, 850, 700, 500, 300, 200].forEach((p) => {
+        const y = pressureToY(p, padTop, plotH);
+        sCtx.strokeStyle = p === 500 ? 'rgba(15, 23, 42, 0.25)' : 'rgba(148, 163, 184, 0.35)';
+        sCtx.lineWidth = p === 500 ? 1.2 : 0.8;
+        sCtx.beginPath();
+        sCtx.moveTo(padLeft, y);
+        sCtx.lineTo(padLeft + plotW, y);
+        sCtx.stroke();
+
+        sCtx.fillStyle = '#475569';
+        sCtx.fillText(`${p}`, padLeft - 4, y);
+      });
+
+      sCtx.textAlign = 'center';
+      sCtx.textBaseline = 'top';
+      for (let t = -40; t <= 30; t += 10) {
+        const xBot = tempAndPToX(t, 1000);
+        const xTop = tempAndPToX(t, 200);
+        sCtx.strokeStyle = t === 0 ? 'rgba(2, 132, 199, 0.35)' : 'rgba(148, 163, 184, 0.25)';
+        sCtx.lineWidth = t === 0 ? 1.1 : 0.75;
+        sCtx.beginPath();
+        sCtx.moveTo(xBot, padTop + plotH);
+        sCtx.lineTo(xTop, padTop);
+        sCtx.stroke();
+
+        if (xBot >= padLeft && xBot <= padLeft + plotW) {
+          sCtx.fillStyle = '#475569';
+          sCtx.fillText(`${t}°`, xBot, padTop + plotH + 4);
+        }
+      }
+
+      sCtx.strokeStyle = '#94A3B8';
+      sCtx.lineWidth = 1;
+      sCtx.strokeRect(padLeft, padTop, plotW, plotH);
+
+      const drawProfileLine = (accessor, color, width, dash = []) => {
+        sCtx.save();
+        sCtx.strokeStyle = color;
+        sCtx.lineWidth = width;
+        sCtx.setLineDash(dash);
+        sCtx.beginPath();
+        sounding.levels.forEach((lvl, idx) => {
+          const px = tempAndPToX(accessor(lvl), lvl.p);
+          const py = pressureToY(lvl.p, padTop, plotH);
+          if (idx === 0) sCtx.moveTo(px, py);
+          else sCtx.lineTo(px, py);
+        });
+        sCtx.stroke();
+        sCtx.restore();
+      };
+
+      drawProfileLine((l) => l.tp, '#0F766E', 1.6, [4, 3]);
+      drawProfileLine((l) => l.td, '#0284C7', 2.0);
+      drawProfileLine((l) => l.t, '#DC2626', 2.2);
+
+      const infoEl = document.getElementById('skewTParcelInfo');
+      if (infoEl) infoEl.textContent = `LCL ${instab.lclHpa} hPa · EL ${sounding.elHpa} hPa`;
+
+      const capeEl = document.getElementById('profCapeVal');
+      const cinEl = document.getElementById('profCinVal');
+      if (capeEl) capeEl.textContent = `${instab.cape} J/kg`;
+      if (cinEl) cinEl.textContent = `${instab.cin} J/kg`;
+
+      sCtx.restore();
+    }
+
+    function drawHodograph(sounding) {
+      const canvas = document.getElementById('hodographCanvas');
+      if (!canvas) return;
+      const hCtx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const storm = computeStormMotionAndSrh(sounding.levels);
+
+      hCtx.clearRect(0, 0, w, h);
+      hCtx.fillStyle = '#FFFFFF';
+      hCtx.fillRect(0, 0, w, h);
+
+      const cx = w / 2;
+      const cy = h / 2;
+      const maxSpeed = 25;
+      const radiusMax = Math.min(cx, cy) - 18;
+      const scale = radiusMax / maxSpeed;
+
+      hCtx.save();
+      hCtx.font = '600 9px system-ui, sans-serif';
+      hCtx.textAlign = 'left';
+      hCtx.textBaseline = 'middle';
+
+      [5, 10, 15, 20, 25].forEach((spd) => {
+        const r = spd * scale;
+        hCtx.strokeStyle = spd % 10 === 0 ? 'rgba(100, 116, 139, 0.35)' : 'rgba(148, 163, 184, 0.22)';
+        hCtx.lineWidth = spd % 10 === 0 ? 1 : 0.75;
+        hCtx.beginPath();
+        hCtx.arc(cx, cy, r, 0, Math.PI * 2);
+        hCtx.stroke();
+
+        if (spd % 10 === 0) {
+          hCtx.fillStyle = '#64748B';
+          hCtx.fillText(`${spd}`, cx + r + 2, cy);
+        }
+      });
+
+      const uToX = (u) => cx + u * scale;
+      const vToY = (v) => cy - v * scale;
+
+      const colorByHeight = (zKm) => {
+        if (zKm <= 1.0) return '#0F766E';
+        if (zKm <= 3.0) return '#2563EB';
+        if (zKm <= 6.0) return '#7C3AED';
+        return '#DC2626';
+      };
+
+      for (let i = 0; i < sounding.levels.length - 1; i++) {
+        const a = sounding.levels[i];
+        const b = sounding.levels[i + 1];
+        hCtx.strokeStyle = colorByHeight(b.z);
+        hCtx.lineWidth = 2.2;
+        hCtx.beginPath();
+        hCtx.moveTo(uToX(a.u), vToY(a.v));
+        hCtx.lineTo(uToX(b.u), vToY(b.v));
+        hCtx.stroke();
+      }
+
+      const drawMotionMarker = (pt, label, strokeColor, isPrimary) => {
+        const px = uToX(pt.u);
+        const py = vToY(pt.v);
+        hCtx.save();
+        hCtx.strokeStyle = strokeColor;
+        hCtx.fillStyle = strokeColor;
+        hCtx.lineWidth = isPrimary ? 1.8 : 1.2;
+        hCtx.setLineDash(isPrimary ? [] : [3, 2]);
+        hCtx.beginPath();
+        hCtx.moveTo(cx, cy);
+        hCtx.lineTo(px, py);
+        hCtx.stroke();
+        hCtx.setLineDash([]);
+
+        hCtx.beginPath();
+        hCtx.arc(px, py, isPrimary ? 5.2 : 3.8, 0, Math.PI * 2);
+        hCtx.fill();
+        hCtx.strokeStyle = '#FFFFFF';
+        hCtx.lineWidth = 1.3;
+        hCtx.stroke();
+
+        hCtx.fillStyle = strokeColor;
+        hCtx.font = isPrimary ? '700 10px system-ui, sans-serif' : '600 9px system-ui, sans-serif';
+        hCtx.fillText(label, px + 6, py - 4);
+        hCtx.restore();
+      };
+
+      drawMotionMarker(storm.lm, 'LM', '#6366F1', false);
+      drawMotionMarker(storm.rm, 'RM', '#B91C1C', true);
+
+      const infoEl = document.getElementById('hodographShearInfo');
+      if (infoEl) infoEl.textContent = `RM ${storm.rmSpeed} m/s (${String(storm.rmDirDeg).padStart(3, '0')}°)`;
+
+      const srh01El = document.getElementById('profSrh01Val');
+      const srh03El = document.getElementById('profSrh03Val');
+      if (srh01El) srh01El.textContent = `${storm.srh01} m²/s²`;
+      if (srh03El) srh03El.textContent = `${storm.srh03} m²/s²`;
+
+      hCtx.restore();
+    }
+
+    async function updateSoundingDrawer(gridPt, hour, cape, shear06, _scp) {
+      if (!gridPt) return;
+      const profilesDoc = await loadSoundingProfilesJson(state.run, hour);
+      const stationProfile = pickNearestStationProfile(profilesDoc, gridPt.lon, gridPt.lat);
+      const profile = stationProfile || buildSoundingProfile(gridPt, hour, cape, shear06);
+
+      document.getElementById('soundingTitle').textContent =
+        `Skew-T & Hodografi · ${profile.stationName || 'Hilapiste'}`;
+      document.getElementById('soundingSub').textContent =
+        `Ajo ${state.run} UTC · +${hour}h · ${gridPt.lat.toFixed(2)}°N, ${gridPt.lon.toFixed(2)}°E`;
+
+      const storm = computeStormMotionAndSrh(profile.levels);
+      state.selectedRmVector = storm.rm;
+      drawSkewT(profile, cape);
+      drawHodograph(profile);
+      renderAll();
+    }
+
+    async function updatePointCard() {
+      if (!state.selectedPoint) return;
+      const { lon, lat } = state.selectedPoint;
+      const gridPt = snapToMepsGrid(lon, lat);
+      const hour = HOURS[state.stepIndex] ?? 1;
+
+      const cape = sampleGridFieldAt(gridPt, 'mucape');
+      const shear06 = sampleGridFieldAt(gridPt, 'shear06');
+      const scp = sampleGridFieldAt(gridPt, 'scp');
+
+      document.getElementById('pointCard').classList.add('open');
+      document.getElementById('pointTitle').textContent = `MEPS +${hour}h (${state.run} UTC)`;
+      document.getElementById('pointCoords').textContent = `Klikkaus: ${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E`;
+      document.getElementById('pointGridCoords').textContent =
+        `Hilapiste [${gridPt.row}, ${gridPt.col}]: ${gridPt.lat.toFixed(2)}°N, ${gridPt.lon.toFixed(2)}°E`;
+      document.getElementById('metricCape').textContent = `${Math.round(cape)} J/kg`;
+      document.getElementById('metricShear').textContent = `${shear06.toFixed(1)} m/s`;
+      document.getElementById('metricScp').textContent = `${scp.toFixed(1)}`;
+
+      const profilesDoc = await loadSoundingProfilesJson(state.run, hour);
+      const nearestStation = findNearestStationWithDistance(profilesDoc, lon, lat);
+      state.nearestStation = nearestStation
+        ? {
+            name: nearestStation.name,
+            lon: nearestStation.raw.lon,
+            lat: nearestStation.raw.lat,
+            distKm: nearestStation.distKm
+          }
+        : null;
+
+      const stationEl = document.getElementById('pointStationInfo');
+      if (stationEl) {
+        stationEl.textContent = nearestStation
+          ? `Lähin profiiliasema: ${nearestStation.name} (${nearestStation.distKm.toFixed(1)} km)`
+          : 'Lähin profiiliasema: ei profiilitiedostoa';
+      }
+
+      const stormVectors = resolveStormVectorsForPoint(gridPt, hour, cape, shear06, profilesDoc);
+      state.selectedStormVectors = stormVectors;
+      state.selectedRmVector = stormVectors ? stormVectors.rm : null;
+
+      const stormEl = document.getElementById('pointStormMotion');
+      if (stormEl) {
+        stormEl.textContent = formatStormMotionSummary(stormVectors);
+      }
+
+      if (state.showSounding) {
+        await updateSoundingDrawer(gridPt, hour, cape, shear06, scp);
+      }
+
+      renderAll();
+    }
+
+    function colorForValue(val, field) {
+      let t = 0;
+      if (field === 'mucape') t = Math.max(0, Math.min(1, val / 2500));
+      else if (field === 'shear06') t = Math.max(0, Math.min(1, val / 30));
+      else t = Math.max(0, Math.min(1, val / 4));
+
+      const r = Math.round(30 + t * 215);
+      const g = Math.round(130 + (1 - Math.abs(t - 0.5) * 2) * 90);
+      const b = Math.round(210 - t * 170);
+      return `rgba(${r}, ${g}, ${b}, 0.55)`;
+    }
+
+    function drawStationMarkers() {
+      const stations = state.availableStations;
+      if (!Array.isArray(stations) || stations.length === 0) return;
+
+      const selectedKey = state.nearestStation
+        ? `${Number(state.nearestStation.lon).toFixed(4)}_${Number(state.nearestStation.lat).toFixed(4)}`
+        : null;
+
+      ctx.save();
+      ctx.font = '600 10px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+
+      for (const st of stations) {
+        const [sx, sy] = lonLatToScreen(st.lon, st.lat);
+        const key = `${Number(st.lon).toFixed(4)}_${Number(st.lat).toFixed(4)}`;
+        const isActive = selectedKey === key;
+
+        ctx.fillStyle = isActive ? '#0F766E' : '#0284C7';
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sx, sy, isActive ? 6.5 : 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        const label = st.name || st.id || 'Asema';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+        const tw = ctx.measureText(label).width;
+        ctx.fillRect(sx + 8, sy - 7, tw + 6, 14);
+
+        ctx.fillStyle = '#0F172A';
+        ctx.fillText(label, sx + 11, sy);
+      }
+      ctx.restore();
+    }
+
+    function drawNearestStationOverlay(targetLon, targetLat) {
+      const station = state.nearestStation;
+      if (!station || typeof station.lon !== 'number' || typeof station.lat !== 'number') return;
+
+      const [tx, ty] = lonLatToScreen(targetLon, targetLat);
+      const [sx, sy] = lonLatToScreen(station.lon, station.lat);
+
+      ctx.save();
+      ctx.strokeStyle = '#0F766E';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(sx, sy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#0284C7';
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      const midX = (tx + sx) / 2;
+      const midY = (ty + sy) / 2;
+      const label = `${station.name} (${Number(station.distKm).toFixed(1)} km)`;
+      ctx.font = '700 11px system-ui, sans-serif';
+      const textW = ctx.measureText(label).width;
+      const boxW = textW + 10;
+      const boxH = 18;
+      const boxX = midX - boxW / 2;
+      const boxY = midY - boxH - 4;
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.fillRect(boxX, boxY, boxW, boxH);
+      ctx.strokeStyle = 'rgba(15, 118, 110, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+      ctx.fillStyle = '#0F172A';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, midX, boxY + boxH / 2);
+      ctx.restore();
+    }
+
+    function drawSingleMotionArrow(gx, gy, vec, opts) {
+      if (!vec || (!Number.isFinite(vec.u) && !Number.isFinite(vec.v))) return;
+      const rawDx = (Number(vec.u) || 0) * 2.2;
+      const rawDy = -(Number(vec.v) || 0) * 2.2;
+      const mag = Math.hypot(rawDx, rawDy);
+      if (mag < 1.5) return;
+
+      const clampedMag = Math.max(14, Math.min(54, mag));
+      const ux = rawDx / mag;
+      const uy = rawDy / mag;
+      const ex = gx + ux * clampedMag;
+      const ey = gy + uy * clampedMag;
+
+      const headLen = opts.headLen || 7;
+      const angle = Math.atan2(ey - gy, ex - gx);
+      const leftX = ex - headLen * Math.cos(angle - Math.PI / 6);
+      const leftY = ey - headLen * Math.sin(angle - Math.PI / 6);
+      const rightX = ex - headLen * Math.cos(angle + Math.PI / 6);
+      const rightY = ey - headLen * Math.sin(angle + Math.PI / 6);
+
+      ctx.save();
+      ctx.globalAlpha = opts.alpha ?? 1;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = (opts.lineWidth || 2.2) + 2.0;
+      ctx.setLineDash(opts.dash || []);
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+
+      ctx.strokeStyle = opts.color;
+      ctx.fillStyle = opts.color;
+      ctx.lineWidth = opts.lineWidth || 2.2;
+      ctx.setLineDash(opts.dash || []);
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(ex, ey);
+      ctx.lineTo(leftX, leftY);
+      ctx.lineTo(rightX, rightY);
+      ctx.closePath();
+      ctx.fill();
+
+      if (opts.showLabel !== false) {
+        const label = `${opts.prefix} ${Math.round(vec.speed || 0)} m/s (${String(Math.round(vec.dirDeg || 0)).padStart(3, '0')}°)`;
+        ctx.font = opts.boldLabel ? '700 10px system-ui, sans-serif' : '600 9.5px system-ui, sans-serif';
+        const tw = ctx.measureText(label).width;
+        const bx = ex + 6;
+        const by = ey + (opts.labelOffsetY ?? -8);
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+        ctx.fillRect(bx - 3, by - 6.5, tw + 6, 13);
+        ctx.strokeStyle = opts.borderColor || 'rgba(100, 116, 139, 0.4)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx - 3, by - 6.5, tw + 6, 13);
+
+        ctx.fillStyle = opts.color;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, bx, by);
+      }
+
+      ctx.restore();
+    }
+
+    function drawStormMotionVectors(targetLon, targetLat) {
+      const vectors = state.selectedStormVectors;
+      if (!vectors) return;
+      const [gx, gy] = lonLatToScreen(targetLon, targetLat);
+
+      drawSingleMotionArrow(gx, gy, vectors.lm, {
+        prefix: 'LM',
+        color: '#6366F1',
+        borderColor: 'rgba(99, 102, 241, 0.45)',
+        lineWidth: 1.5,
+        dash: [4, 3],
+        headLen: 6.5,
+        alpha: 0.82,
+        boldLabel: false,
+        labelOffsetY: 9
+      });
+
+      drawSingleMotionArrow(gx, gy, vectors.rm, {
+        prefix: 'RM',
+        color: '#B91C1C',
+        borderColor: 'rgba(185, 28, 28, 0.5)',
+        lineWidth: 2.4,
+        dash: [],
+        headLen: 8,
+        alpha: 1.0,
+        boldLabel: true,
+        labelOffsetY: -9
+      });
+    }
+
+    function renderAll() {
+      const rect = mapCanvas.getBoundingClientRect();
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      ctx.fillStyle = '#DCE6F1';
+      ctx.fillRect(0, 0, rect.width, rect.height);
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(30, 41, 59, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.font = '600 10px system-ui, sans-serif';
+      ctx.fillStyle = '#475569';
+
+      for (let lon = 18; lon <= 32; lon += 2) {
+        const [x] = lonLatToScreen(lon, state.centerLat);
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, rect.height);
+        ctx.stroke();
+        ctx.fillText(`${lon}°E`, x + 3, 14);
+      }
+
+      for (let lat = 59; lat <= 70; lat += 2) {
+        const [, y] = lonLatToScreen(state.centerLon, lat);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(rect.width, y);
+        ctx.stroke();
+        ctx.fillText(`${lat}°N`, 6, y - 3);
+      }
+      ctx.restore();
+
+      const g = state.gridData;
+      if (g && Array.isArray(g[state.field]) && g.rows && g.cols) {
+        const lonMin = g.lon_min ?? 18.0;
+        const lonMax = g.lon_max ?? 32.0;
+        const latMin = g.lat_min ?? 59.0;
+        const latMax = g.lat_max ?? 70.5;
+        const cellW = Math.max(4, ((lonMax - lonMin) / g.cols) * 38 * state.zoom * Math.cos((state.centerLat * Math.PI) / 180));
+        const cellH = Math.max(4, ((latMax - latMin) / g.rows) * 38 * state.zoom);
+
+        for (let r = 0; r < g.rows; r++) {
+          for (let c = 0; c < g.cols; c++) {
+            const val = Number(g[state.field][r * g.cols + c]) || 0;
+            if (val <= 0) continue;
+            const lon = lonMin + (c / Math.max(1, g.cols - 1)) * (lonMax - lonMin);
+            const lat = latMax - (r / Math.max(1, g.rows - 1)) * (latMax - latMin);
+            const [sx, sy] = lonLatToScreen(lon, lat);
+            ctx.fillStyle = colorForValue(val, state.field);
+            ctx.fillRect(sx - cellW / 2, sy - cellH / 2, cellW, cellH);
+          }
+        }
+      }
+
+      drawStationMarkers();
+
+      if (state.selectedPoint) {
+        const gridPt = snapToMepsGrid(state.selectedPoint.lon, state.selectedPoint.lat);
+        drawNearestStationOverlay(gridPt.lon, gridPt.lat);
+        drawStormMotionVectors(gridPt.lon, gridPt.lat);
+
+        const [gx, gy] = lonLatToScreen(gridPt.lon, gridPt.lat);
+        ctx.save();
+        ctx.strokeStyle = '#0F766E';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(gx - 5, gy - 5, 10, 10);
+        ctx.restore();
+      }
+    }
+
+    function findClickedStationAtScreen(clickX, clickY, hitRadiusPx = 14) {
+      const rect = mapCanvas.getBoundingClientRect();
+      const px = clickX - rect.left;
+      const py = clickY - rect.top;
+      const stations = state.availableStations;
+      if (!Array.isArray(stations) || stations.length === 0) return null;
+
+      let bestStation = null;
+      let bestDistPx = hitRadiusPx;
+      for (const st of stations) {
+        const [sx, sy] = lonLatToScreen(st.lon, st.lat);
+        const distPx = Math.hypot(px - sx, py - sy);
+        if (distPx <= bestDistPx) {
+          bestDistPx = distPx;
+          bestStation = st;
+        }
+      }
+      return bestStation;
+    }
+
+    mapCanvas.addEventListener('mousedown', (e) => {
+      state.dragging = true;
+      state.dragMoved = false;
+      state.lastMouseX = e.clientX;
+      state.lastMouseY = e.clientY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (state.dragging) {
+        const dx = e.clientX - state.lastMouseX;
+        const dy = e.clientY - state.lastMouseY;
+        if (Math.hypot(dx, dy) > 3) state.dragMoved = true;
+        state.lastMouseX = e.clientX;
+        state.lastMouseY = e.clientY;
+        const scale = 38 * state.zoom;
+        const cosLat = Math.cos((state.centerLat * Math.PI) / 180);
+        state.centerLon -= dx / (scale * cosLat);
+        state.centerLat += dy / scale;
+        renderAll();
+        return;
+      }
+
+      const hoverStation = findClickedStationAtScreen(e.clientX, e.clientY, 14);
+      mapCanvas.style.cursor = hoverStation ? 'pointer' : 'crosshair';
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      const wasClick = state.dragging && !state.dragMoved;
+      state.dragging = false;
+      if (wasClick) {
+        const clickedStation = findClickedStationAtScreen(e.clientX, e.clientY, 14);
+        if (clickedStation) {
+          state.selectedPoint = { lon: clickedStation.lon, lat: clickedStation.lat };
+          state.showSounding = true;
+          document.getElementById('soundingDrawer').classList.add('open');
+          document.getElementById('soundingBtn').classList.add('active');
+        } else {
+          const [lon, lat] = screenToLonLat(e.clientX, e.clientY);
+          state.selectedPoint = { lon, lat };
+        }
+        void updatePointCard();
+        renderAll();
+      }
+    });
+
+    mapCanvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+      state.zoom = Math.max(0.5, Math.min(5.0, state.zoom * factor));
+      renderAll();
+    }, { passive: false });
+
+    function formatGeneratedAtFi(isoString) {
+      if (!isoString) return '—';
+      const dt = new Date(isoString);
+      if (Number.isNaN(dt.getTime())) return String(isoString);
+      return dt.toLocaleString('fi-FI', {
+        timeZone: 'Europe/Helsinki',
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function updateLatestHeaderBadge(manifest) {
+      const pill = document.getElementById('latestStatusPill');
+      if (!pill) return;
+      if (!manifest) {
+        pill.textContent = 'Ajot: — · Päivitetty: —';
+        pill.title = 'latest.json ei ole saatavilla';
+        return;
+      }
+      const runs = Array.isArray(manifest.runs) && manifest.runs.length
+        ? manifest.runs.map((r) => String(r).padStart(2, '0')).join(', ')
+        : (manifest.latest_run ? String(manifest.latest_run).padStart(2, '0') : '—');
+      const timeFi = formatGeneratedAtFi(manifest.generated_at_utc);
+      pill.textContent = `Ajot: ${runs} UTC · Päivitetty ${timeFi}`;
+      pill.title = `Latest run: ${manifest.latest_run || '—'} UTC · UTC: ${manifest.generated_at_utc || '—'}`;
+    }
+
+    async function loadLatestTilesManifest() {
+      try {
+        const resp = await fetch(`./tiles/latest.json?v=${Date.now()}`);
+        if (!resp.ok) {
+          updateLatestHeaderBadge(null);
+          return null;
+        }
+        const manifest = await resp.json();
+        state.tilesManifest = manifest;
+        updateLatestHeaderBadge(manifest);
+        return manifest;
+      } catch (_err) {
+        updateLatestHeaderBadge(null);
+        return null;
+      }
+    }
+
+    function syncRunUiControls(runStr) {
+      document.querySelectorAll('[data-run]').forEach((btn) => {
+        const isMatch = String(btn.dataset.run).padStart(2, '0') === runStr;
+        btn.classList.toggle('active', isMatch);
+      });
+    }
+
+    function getHoursForRun(runStr, manifest = state.tilesManifest) {
+      const normalizedRun = String(runStr || '').padStart(2, '0');
+      const detail = manifest && manifest.runs_detail ? manifest.runs_detail[normalizedRun] : null;
+      if (detail && Array.isArray(detail.hours) && detail.hours.length > 0) {
+        return detail.hours.map((h) => Number(h)).filter((h) => Number.isFinite(h)).sort((a, b) => a - b);
+      }
+      return [...HOURS];
+    }
+
+    function syncHourControlsForRun(runStr) {
+      const availableHours = getHoursForRun(runStr);
+      const currentHour = HOURS[state.stepIndex] ?? availableHours[0];
+      const nextHour = availableHours.includes(currentHour) ? currentHour : availableHours[0];
+      const hourIdx = HOURS.indexOf(nextHour);
+      if (hourIdx !== -1) state.stepIndex = hourIdx;
+
+      const hourSelect = document.getElementById('hourSelect');
+      if (hourSelect) {
+        hourSelect.innerHTML = '';
+        availableHours.forEach((h) => {
+          const opt = document.createElement('option');
+          opt.value = String(h);
+          opt.textContent = `+${h}h`;
+          if (h === nextHour) opt.selected = true;
+          hourSelect.appendChild(opt);
+        });
+      }
+
+      const pos = Math.max(0, availableHours.indexOf(nextHour));
+      const hourSlider = document.getElementById('hourSlider');
+      if (hourSlider) {
+        hourSlider.min = '0';
+        hourSlider.max = String(Math.max(0, availableHours.length - 1));
+        hourSlider.step = '1';
+        hourSlider.value = String(pos);
+      }
+
+      const stepLabel = document.getElementById('hourStepLabel');
+      if (stepLabel) stepLabel.textContent = `+${nextHour}h (${pos + 1}/${availableHours.length})`;
+
+      document.getElementById('prevHourBtn').disabled = pos <= 0;
+      document.getElementById('nextHourBtn').disabled = pos >= availableHours.length - 1;
+      return nextHour;
+    }
+
+    function pickDefaultHourFromList(availableHours, preferredHour = 6) {
+      if (!Array.isArray(availableHours) || availableHours.length === 0) {
+        return HOURS[state.stepIndex] ?? 1;
+      }
+      const nums = availableHours.map((h) => Number(h)).filter((h) => Number.isFinite(h)).sort((a, b) => a - b);
+      if (!nums.length) return HOURS[state.stepIndex] ?? 1;
+      if (nums.includes(preferredHour)) return preferredHour;
+      return nums[0];
+    }
+
+    async function applyLatestManifestOnStartup(preferredHour = 6) {
+      const manifest = await loadLatestTilesManifest();
+      if (!manifest) return null;
+
+      const runs = Array.isArray(manifest.runs) ? manifest.runs.map((r) => String(r).padStart(2, '0')) : [];
+      const candidateRun = manifest.latest_run
+        ? String(manifest.latest_run).padStart(2, '0')
+        : (runs.length ? runs[runs.length - 1] : null);
+
+      if (candidateRun && (!runs.length || runs.includes(candidateRun))) {
+        state.run = candidateRun;
+        syncRunUiControls(candidateRun);
+      }
+
+      const detail = manifest.runs_detail && state.run ? manifest.runs_detail[state.run] : null;
+      const runHours = detail && Array.isArray(detail.hours) ? detail.hours : [];
+      const chosenHour = pickDefaultHourFromList(runHours, preferredHour);
+      const idx = HOURS.indexOf(chosenHour);
+      if (idx !== -1) state.stepIndex = idx;
+
+      syncHourControlsForRun(state.run);
+      return { run: state.run, hour: chosenHour, manifest };
+    }
+
+    async function onRunChange(newRun) {
+      const normalizedRun = String(newRun).padStart(2, '0');
+      if (!normalizedRun || state.run === normalizedRun) return;
+      state.run = normalizedRun;
+      syncRunUiControls(state.run);
+      syncHourControlsForRun(state.run);
+      await loadHourAndRender();
+      if (state.selectedPoint) await updatePointCard();
+    }
+
+    async function refreshLatestAndActiveHour() {
+      if (isRefreshingTiles) return;
+      isRefreshingTiles = true;
+      const btn = document.getElementById('refreshTilesBtn');
+      const prevText = btn ? btn.textContent : '↻ Päivitä';
+      if (btn) {
+        btn.disabled = true;
+        btn.classList.add('is-loading');
+        btn.textContent = '↻ Ladataan...';
+      }
+      try {
+        await loadLatestTilesManifest();
+        syncRunUiControls(state.run);
+        syncHourControlsForRun(state.run);
+        await loadHourAndRender();
+        if (state.selectedPoint) await updatePointCard();
+      } finally {
+        isRefreshingTiles = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.classList.remove('is-loading');
+          btn.textContent = prevText;
+        }
+      }
+    }
+
+    document.querySelectorAll('[data-run]').forEach((btn) => {
+      btn.addEventListener('click', () => void onRunChange(btn.dataset.run));
+    });
+
+    document.querySelectorAll('[data-field]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.field = btn.dataset.field;
+        document.querySelectorAll('[data-field]').forEach((b) => b.classList.toggle('active', b === btn));
+        renderAll();
+      });
+    });
+
+    document.getElementById('hourSelect').addEventListener('change', async (e) => {
+      const targetHour = Number(e.target.value);
+      const idx = HOURS.indexOf(targetHour);
+      if (idx !== -1) {
+        state.stepIndex = idx;
+        syncHourControlsForRun(state.run);
+        await loadHourAndRender();
+        if (state.selectedPoint) await updatePointCard();
+      }
+    });
+
+    document.getElementById('hourSlider').addEventListener('input', async (e) => {
+      const availableHours = getHoursForRun(state.run);
+      const pos = Math.max(0, Math.min(availableHours.length - 1, Number(e.target.value) || 0));
+      const targetHour = availableHours[pos];
+      const idx = HOURS.indexOf(targetHour);
+      if (idx !== -1) {
+        state.stepIndex = idx;
+        syncHourControlsForRun(state.run);
+        await loadHourAndRender();
+        if (state.selectedPoint) await updatePointCard();
+      }
+    });
+
+    document.getElementById('prevHourBtn').addEventListener('click', async () => {
+      const availableHours = getHoursForRun(state.run);
+      const curHour = HOURS[state.stepIndex];
+      const pos = availableHours.indexOf(curHour);
+      if (pos > 0) {
+        const idx = HOURS.indexOf(availableHours[pos - 1]);
+        if (idx !== -1) {
+          state.stepIndex = idx;
+          syncHourControlsForRun(state.run);
+          await loadHourAndRender();
+          if (state.selectedPoint) await updatePointCard();
+        }
+      }
+    });
+
+    document.getElementById('nextHourBtn').addEventListener('click', async () => {
+      const availableHours = getHoursForRun(state.run);
+      const curHour = HOURS[state.stepIndex];
+      const pos = availableHours.indexOf(curHour);
+      if (pos !== -1 && pos < availableHours.length - 1) {
+        const idx = HOURS.indexOf(availableHours[pos + 1]);
+        if (idx !== -1) {
+          state.stepIndex = idx;
+          syncHourControlsForRun(state.run);
+          await loadHourAndRender();
+          if (state.selectedPoint) await updatePointCard();
+        }
+      }
+    });
+
+    document.getElementById('soundingBtn').addEventListener('click', async () => {
+      state.showSounding = !state.showSounding;
+      document.getElementById('soundingDrawer').classList.toggle('open', state.showSounding);
+      document.getElementById('soundingBtn').classList.toggle('active', state.showSounding);
+      resizeCanvas();
+      if (state.showSounding && state.selectedPoint) {
+        await updatePointCard();
+      }
+    });
+
+    document.getElementById('closeSoundingBtn').addEventListener('click', () => {
+      state.showSounding = false;
+      document.getElementById('soundingDrawer').classList.remove('open');
+      document.getElementById('soundingBtn').classList.remove('active');
+      resizeCanvas();
+    });
+
+    document.getElementById('closePointBtn').addEventListener('click', () => {
+      state.selectedPoint = null;
+      state.nearestStation = null;
+      state.selectedStormVectors = null;
+      state.selectedRmVector = null;
+      document.getElementById('pointCard').classList.remove('open');
+      const stationEl = document.getElementById('pointStationInfo');
+      if (stationEl) stationEl.textContent = '';
+      const stormEl = document.getElementById('pointStormMotion');
+      if (stormEl) stormEl.textContent = '';
+      renderAll();
+    });
+
+    document.getElementById('refreshTilesBtn').addEventListener('click', () => {
+      void refreshLatestAndActiveHour();
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+
+    async function init() {
+      syncHourControlsForRun(state.run);
+      resizeCanvas();
+      await applyLatestManifestOnStartup(6);
+      await loadHourAndRender();
+    }
+
+    void init();
+  </script>
+</body>
+</html>
