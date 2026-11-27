@@ -1,1 +1,143 @@
+name: Update MEPS Tiles & Deploy
 
+on:
+  schedule:
+    - cron: "30 3,9,15,21 * * *"
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: "Malliajot (esim. 06 12)"
+        required: false
+        default: "06 12"
+      hours:
+        description: "Ennustetunnit (esim. 1..6)"
+        required: false
+        default: "1..6"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: meps-tiles-pipeline
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Asenna Python-riippuvuudet
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy xarray netCDF4
+
+      - name: Hae MEPS .nc-tiedostot meps_raw-kansioon
+        env:
+          MEPS_NC_URL_TEMPLATE: ${{ vars.MEPS_NC_URL_TEMPLATE }}
+        run: |
+          mkdir -p meps_raw
+          if [ -z "$MEPS_NC_URL_TEMPLATE" ]; then
+            echo "MEPS_NC_URL_TEMPLATE ei ole asetettu — ohitetaan etälataus ja käytetään paikallista/varadataa."
+            exit 0
+          fi
+
+          RUNS_VAL="${{ github.event.inputs.runs || '06 12' }}"
+          HOURS_VAL="${{ github.event.inputs.hours || '1..6' }}"
+
+          python - "$RUNS_VAL" "$HOURS_VAL" "$MEPS_NC_URL_TEMPLATE" <<'PY'
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          raw_runs, raw_hours, tmpl = sys.argv[1], sys.argv[2], sys.argv[3]
+
+          runs = []
+          for tok in raw_runs.replace(",", " ").split():
+              digits = "".join(ch for ch in tok if ch.isdigit())
+              if digits:
+                  runs.append(digits.zfill(2))
+          runs = runs or ["06", "12"]
+
+          hours = []
+          for tok in raw_hours.replace(",", " ").split():
+              tok = tok.strip()
+              if ".." in tok:
+                  a, b = map(int, tok.split("..", 1))
+                  step = 1 if b >= a else -1
+                  hours.extend(range(a, b + step, step))
+              elif tok:
+                  hours.append(int(tok))
+          hours = sorted({h for h in hours if h > 0}) or [1, 2, 3, 6]
+
+          out_dir = Path("meps_raw")
+          downloaded = 0
+
+          for r in runs:
+              for h in hours:
+                  hh = f"{h:02d}"
+                  url = tmpl.format(run=r, hour=h, hh=hh)
+                  target = out_dir / f"meps_{r}_{hh}h.nc"
+                  cmd = [
+                      "curl", "-fsSL",
+                      "--connect-timeout", "15",
+                      "--max-time", "60",
+                      "--retry", "2",
+                      "--retry-delay", "3",
+                      url, "-o", str(target),
+                  ]
+                  res = subprocess.run(cmd, check=False)
+                  if res.returncode == 0 and target.exists() and target.stat().st_size > 1024:
+                      downloaded += 1
+                      print(f"Ladattu: {target.name} ({target.stat().st_size} tavua)")
+                  else:
+                      if target.exists():
+                          target.unlink()
+                      print(f"Huom: lataus ei onnistunut ajolle {r} +{hh}h ({url})")
+
+          print(f"Lataus valmis: {downloaded} .nc-tiedostoa kansiossa meps_raw/.")
+          PY
+
+      - name: Päivitä tiles-kansio
+        run: |
+          RUNS_VAL="${{ github.event.inputs.runs || '06 12' }}"
+          HOURS_VAL="${{ github.event.inputs.hours || '1..6' }}"
+          python meps_tiles_pipeline.py \
+            --runs $RUNS_VAL \
+            --hours $HOURS_VAL \
+            --data-dir meps_raw \
+            --out-dir tiles \
+            --workers 4
+
+      - name: Siivoa vanhat malliajot ja ylimääräiset tiedostot
+        run: |
+          RUNS_VAL="${{ github.event.inputs.runs || '06 12' }}"
+          python scripts/prune_tiles.py --tiles-dir tiles --keep-runs $RUNS_VAL
+
+      - name: Tarkista tiles-kansion JSON- ja gzip-eheys
+        run: |
+          python scripts/validate_tiles.py tiles
+
+      - name: Päivitä tiles/latest.json-metatiedosto
+        run: |
+          python scripts/write_latest_manifest.py --tiles-dir tiles
+
+      - name: Tallenna päivitetyt tiles-tiedostot repositorioon
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A tiles
+          if ! git diff --cached --quiet; then
+            git commit -m "Update MEPS tiles and latest.json [skip ci]"
+            git push
+          else
+            echo "Ei muutoksia tiles-kansiossa."
+          fi
